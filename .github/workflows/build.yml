@@ -51,3 +51,4 @@ jobs:
           name: FancyTextLab-Release-AAB
           path: project_src/app/build/outputs/bundle/release/*.aab
           
+
