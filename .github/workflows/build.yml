@@ -15,7 +15,7 @@ jobs:
       - name: Unzip Project
         run: unzip -o "FancyTextLab-App (1).zip" -d project_src
 
-      - name: Setup Logo, AdMob & Navigation Menu (Privacy Policy, Help, About)
+      - name: Setup Logo, AdMob Initialization & Navigation Menu
         run: |
           LOGO_FILE=$(ls *.png *.jpg *.jpeg *.webp 2>/dev/null | head -n 1)
           if [ -n "$LOGO_FILE" ]; then
@@ -26,7 +26,7 @@ jobs:
             done
           fi
 
-          # AdMob App ID লগোৱা
+          # AndroidManifest.xml-ত AdMob App ID লগোৱা
           sed -i -E 's|ca-app-pub-[0-9]+~[0-9]+|ca-app-pub-4186195499825736~3329976429|g' project_src/app/src/main/AndroidManifest.xml
 
           # activity_main.xml-ত WebView আৰু তলত AdMob Banner বহোৱা
@@ -48,10 +48,60 @@ jobs:
                   android:id="@+id/adView"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:background="#F5F5F5"
+                  android:minHeight="50dp"
+                  android:background="#EFEFEF"
                   ads:adSize="BANNER"
                   ads:adUnitId="ca-app-pub-4186195499825736/3136028596" />
           </LinearLayout>
+          EOF
+
+          # MainActivity.kt-ত MobileAds.initialize আৰু loadAd নিশ্চিতভাৱে লগোৱা
+          MAIN_KT=$(find project_src/app/src/main/java -name "MainActivity.kt" | head -n 1)
+          PKG_NAME=$(grep -m 1 "^package " "$MAIN_KT" | awk '{print $2}')
+          cat << EOF > "$MAIN_KT"
+          package $PKG_NAME
+
+          import android.annotation.SuppressLint
+          import android.os.Bundle
+          import android.webkit.WebChromeClient
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import androidx.appcompat.app.AppCompatActivity
+          import com.google.android.gms.ads.AdRequest
+          import com.google.android.gms.ads.AdView
+          import com.google.android.gms.ads.MobileAds
+
+          class MainActivity : AppCompatActivity() {
+              private lateinit var webView: WebView
+              private lateinit var adView: AdView
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+
+                  MobileAds.initialize(this) {}
+                  adView = findViewById(R.id.adView)
+                  val adRequest = AdRequest.Builder().build()
+                  adView.loadAd(adRequest)
+
+                  webView = findViewById(R.id.webView)
+                  webView.settings.javaScriptEnabled = true
+                  webView.settings.domStorageEnabled = true
+                  webView.settings.allowFileAccess = true
+                  webView.webViewClient = WebViewClient()
+                  webView.webChromeClient = WebChromeClient()
+                  webView.loadUrl("file:///android_asset/index.html")
+              }
+
+              override fun onBackPressed() {
+                  if (this::webView.isInitialized && webView.canGoBack()) {
+                      webView.goBack()
+                  } else {
+                      super.onBackPressed()
+                  }
+              }
+          }
           EOF
 
           # অফলাইন index.html-ত Navigation Drawer, Privacy Policy, Help, Terms & About যোগ কৰা
@@ -61,15 +111,15 @@ jobs:
           <style>
             #ftl-nav-btn {
               position: fixed;
-              bottom: 18px;
-              right: 18px;
+              bottom: 64px;
+              right: 16px;
               z-index: 9998;
               background: linear-gradient(135deg, #5A5AD6, #7B42F6);
               color: #ffffff;
               border: none;
               border-radius: 50px;
-              padding: 11px 16px;
-              font-size: 14px;
+              padding: 10px 15px;
+              font-size: 13px;
               font-weight: 600;
               box-shadow: 0 4px 14px rgba(90, 90, 214, 0.45);
               cursor: pointer;
@@ -196,7 +246,7 @@ jobs:
                   <h4>1. Type Your Text</h4>
                   <p>Tap the text box at the top and enter any name, bio, or message. Tap <b>Sample</b> to preview styles instantly.</p>
                   <h4>2. Choose a Category</h4>
-                  <p>Filter styles using tabs like <b>Sans</b>, <b>Cursive</b>, <b>Gothic &amp; Fancy</b>, or <b>Symbols &amp; Frames</b>.</p>
+                  <p>Filter styles using tabs like <b>All</b>, <b>Bold &amp; Sans</b>, <b>Cursive</b>, or <b>Gothic &amp; Fancy</b>.</p>
                   <h4>3. Copy or Share to WhatsApp</h4>
                   <p>Tap <b>Copy</b> to copy the stylish text to your clipboard, or tap <b>WA</b> to send it directly to WhatsApp.</p>
                   <h4>4. Saved Favorites &amp; Dark Mode</h4>
@@ -299,3 +349,4 @@ jobs:
         with:
           name: FancyTextLab-Release-AAB
           path: project_src/app/build/outputs/bundle/release/*.aab
+          
