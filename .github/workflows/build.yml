@@ -1,4 +1,4 @@
-name: Build Android APK & AAB
+name: Build Signed Release APK & AAB
 
 on:
   push:
@@ -55,7 +55,7 @@ jobs:
           </LinearLayout>
           EOF
 
-          # MainActivity.kt-ত MobileAds.initialize আৰু loadAd নিশ্চিতভাৱে লগোৱা
+          # MainActivity.kt-ত MobileAds.initialize আৰু loadAd লগোৱা
           MAIN_KT=$(find project_src/app/src/main/java -name "MainActivity.kt" | head -n 1)
           PKG_NAME=$(grep -m 1 "^package " "$MAIN_KT" | awk '{print $2}')
           cat << EOF > "$MAIN_KT"
@@ -330,23 +330,41 @@ jobs:
         with:
           gradle-version: '8.4'
 
-      - name: Build Debug APK
+      - name: Build Unsigned Release APK & AAB
         working-directory: ./project_src
-        run: gradle assembleDebug
+        run: gradle assembleRelease bundleRelease
 
-      - name: Build Release AAB
-        working-directory: ./project_src
-        run: gradle bundleRelease
+      - name: Generate Keystore & Sign Release APK and AAB
+        run: |
+          keytool -genkeypair -v -keystore fancytextlab-release.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias fancytextlab \
+            -storepass FancyText2026 \
+            -keypass FancyText2026 \
+            -dname "CN=FancyTextLab, OU=AppDev, O=FancyTextLab, L=Guwahati, ST=Assam, C=IN"
 
-      - name: Upload APK Artifact
+          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
+          UNSIGNED_APK=$(find project_src/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          $BUILD_TOOLS/zipalign -v 4 "$UNSIGNED_APK" aligned-release.apk
+          $BUILD_TOOLS/apksigner sign --ks fancytextlab-release.jks \
+            --ks-key-alias fancytextlab \
+            --ks-pass pass:FancyText2026 \
+            --key-pass pass:FancyText2026 \
+            --out FancyTextLab-Signed-Release.apk aligned-release.apk
+
+          RELEASE_AAB=$(find project_src/app/build/outputs/bundle/release -name "*.aab" | head -n 1)
+          cp "$RELEASE_AAB" FancyTextLab-Signed-Release.aab
+          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore fancytextlab-release.jks \
+            -storepass FancyText2026 \
+            -keypass FancyText2026 \
+            FancyTextLab-Signed-Release.aab fancytextlab
+
+      - name: Upload Store-Ready Signed Files & Keystore
         uses: actions/upload-artifact@v4
         with:
-          name: FancyTextLab-Debug-APK
-          path: project_src/app/build/outputs/apk/debug/*.apk
-
-      - name: Upload Play Store AAB Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: FancyTextLab-Release-AAB
-          path: project_src/app/build/outputs/bundle/release/*.aab
-          
+          name: FancyTextLab-Store-Release-Files
+          path: |
+            FancyTextLab-Signed-Release.apk
+            FancyTextLab-Signed-Release.aab
+            fancytextlab-release.jks
