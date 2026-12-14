@@ -15,27 +15,259 @@ jobs:
       - name: Unzip Project
         run: unzip -o "FancyTextLab-App (1).zip" -d project_src
 
-      - name: Apply Custom Logo Image & Real AdMob IDs
+      - name: Setup Logo, AdMob & Navigation Menu (Privacy Policy, Help, About)
         run: |
           LOGO_FILE=$(ls *.png *.jpg *.jpeg *.webp 2>/dev/null | head -n 1)
           if [ -n "$LOGO_FILE" ]; then
-            echo "Found logo file: $LOGO_FILE"
-            mkdir -p project_src/app/src/main/res/drawable
-            cp "$LOGO_FILE" project_src/app/src/main/res/drawable/custom_app_icon.png
             for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
               mkdir -p "project_src/app/src/main/res/$dir"
               cp "$LOGO_FILE" "project_src/app/src/main/res/$dir/ic_launcher.png"
               cp "$LOGO_FILE" "project_src/app/src/main/res/$dir/ic_launcher_round.png"
             done
-          else
-            echo "No logo image found in repo root!"
-            exit 1
           fi
 
-          # তোমাৰ নিজৰ AdMob App ID আৰু Banner ID লগোৱা
+          # AdMob App ID লগোৱা
           sed -i -E 's|ca-app-pub-[0-9]+~[0-9]+|ca-app-pub-4186195499825736~3329976429|g' project_src/app/src/main/AndroidManifest.xml
-          sed -i -E 's|ca-app-pub-[0-9]+/[0-9]+|ca-app-pub-4186195499825736/3136028596|g' project_src/app/src/main/res/layout/activity_main.xml
-          sed -i -E 's|ca-app-pub-[0-9]+/[0-9]+|ca-app-pub-4186195499825736/3136028596|g' project_src/app/src/main/java/com/fancytextlab/app/MainActivity.kt
+
+          # activity_main.xml-ত WebView আৰু তলত AdMob Banner বহোৱা
+          cat << 'EOF' > project_src/app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:ads="http://schemas.android.com/apk/res-auto"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical">
+
+              <WebView
+                  android:id="@+id/webView"
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1" />
+
+              <com.google.android.gms.ads.AdView
+                  android:id="@+id/adView"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:background="#F5F5F5"
+                  ads:adSize="BANNER"
+                  ads:adUnitId="ca-app-pub-4186195499825736/3136028596" />
+          </LinearLayout>
+          EOF
+
+          # অফলাইন index.html-ত Navigation Drawer, Privacy Policy, Help, Terms & About যোগ কৰা
+          INDEX_FILE=$(find project_src -name "index.html" | head -n 1)
+          if [ -n "$INDEX_FILE" ]; then
+            cat << 'EOF' > nav_inject.html
+          <style>
+            #ftl-nav-btn {
+              position: fixed;
+              bottom: 18px;
+              right: 18px;
+              z-index: 9998;
+              background: linear-gradient(135deg, #5A5AD6, #7B42F6);
+              color: #ffffff;
+              border: none;
+              border-radius: 50px;
+              padding: 11px 16px;
+              font-size: 14px;
+              font-weight: 600;
+              box-shadow: 0 4px 14px rgba(90, 90, 214, 0.45);
+              cursor: pointer;
+              display: flex;
+              align-items: center;
+              gap: 6px;
+            }
+            #ftl-drawer-backdrop {
+              display: none;
+              position: fixed;
+              inset: 0;
+              background: rgba(0, 0, 0, 0.55);
+              z-index: 9999;
+            }
+            #ftl-drawer {
+              position: fixed;
+              top: 0;
+              left: -285px;
+              width: 270px;
+              height: 100%;
+              background: #ffffff;
+              color: #1e293b;
+              z-index: 10000;
+              transition: left 0.28s ease;
+              box-shadow: 4px 0 20px rgba(0,0,0,0.2);
+              display: flex;
+              flex-direction: column;
+              font-family: system-ui, -apple-system, sans-serif;
+            }
+            #ftl-drawer.open { left: 0; }
+            .ftl-drawer-header {
+              background: linear-gradient(135deg, #4338ca, #6d28d9);
+              color: #fff;
+              padding: 24px 18px;
+            }
+            .ftl-drawer-header h3 { margin: 0 0 4px 0; font-size: 19px; }
+            .ftl-drawer-header p { margin: 0; font-size: 12px; opacity: 0.85; }
+            .ftl-menu-list { padding: 10px 0; flex: 1; overflow-y: auto; }
+            .ftl-menu-item {
+              width: 100%;
+              text-align: left;
+              background: none;
+              border: none;
+              padding: 14px 20px;
+              font-size: 15px;
+              color: #1e293b;
+              display: flex;
+              align-items: center;
+              gap: 12px;
+              cursor: pointer;
+              border-bottom: 1px solid #f1f5f9;
+            }
+            .ftl-menu-item:active { background: #f1f5f9; }
+            #ftl-page-modal {
+              display: none;
+              position: fixed;
+              inset: 0;
+              background: #ffffff;
+              color: #1e293b;
+              z-index: 10001;
+              flex-direction: column;
+              font-family: system-ui, -apple-system, sans-serif;
+            }
+            .ftl-modal-bar {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              padding: 14px 18px;
+              background: #4338ca;
+              color: #fff;
+              font-weight: 600;
+              font-size: 16px;
+            }
+            .ftl-modal-close {
+              background: rgba(255,255,255,0.2);
+              border: none;
+              color: #fff;
+              padding: 6px 12px;
+              border-radius: 6px;
+              font-size: 14px;
+              cursor: pointer;
+            }
+            .ftl-modal-body {
+              padding: 18px;
+              overflow-y: auto;
+              line-height: 1.6;
+              font-size: 14px;
+              flex: 1;
+            }
+            .ftl-modal-body h4 { margin: 14px 0 6px; color: #4338ca; }
+          </style>
+
+          <button id="ftl-nav-btn" onclick="openFtlDrawer()">☰ Menu</button>
+
+          <div id="ftl-drawer-backdrop" onclick="closeFtlDrawer()"></div>
+          <div id="ftl-drawer">
+            <div class="ftl-drawer-header">
+              <h3>FancyTextLab</h3>
+              <p>Stylish Fonts &amp; Symbols • v1.0</p>
+            </div>
+            <div class="ftl-menu-list">
+              <button class="ftl-menu-item" onclick="closeFtlDrawer()">🏠 Home</button>
+              <button class="ftl-menu-item" onclick="openFtlPage('help')">❓ How to Use / Help</button>
+              <button class="ftl-menu-item" onclick="openFtlPage('privacy')">🔒 Privacy Policy</button>
+              <button class="ftl-menu-item" onclick="openFtlPage('terms')">📄 Terms &amp; Conditions</button>
+              <button class="ftl-menu-item" onclick="openFtlPage('about')">ℹ️ About Us</button>
+              <button class="ftl-menu-item" onclick="shareFtlApp()">📤 Share App</button>
+            </div>
+          </div>
+
+          <div id="ftl-page-modal">
+            <div class="ftl-modal-bar">
+              <span id="ftl-modal-title">Info</span>
+              <button class="ftl-modal-close" onclick="closeFtlPage()">✕ Close</button>
+            </div>
+            <div class="ftl-modal-body" id="ftl-modal-content"></div>
+          </div>
+
+          <script>
+            const ftlPages = {
+              help: {
+                title: "How to Use & Help",
+                html: `
+                  <h4>1. Type Your Text</h4>
+                  <p>Tap the text box at the top and enter any name, bio, or message. Tap <b>Sample</b> to preview styles instantly.</p>
+                  <h4>2. Choose a Category</h4>
+                  <p>Filter styles using tabs like <b>Sans</b>, <b>Cursive</b>, <b>Gothic &amp; Fancy</b>, or <b>Symbols &amp; Frames</b>.</p>
+                  <h4>3. Copy or Share to WhatsApp</h4>
+                  <p>Tap <b>Copy</b> to copy the stylish text to your clipboard, or tap <b>WA</b> to send it directly to WhatsApp.</p>
+                  <h4>4. Saved Favorites &amp; Dark Mode</h4>
+                  <p>Use the top-right icons to view saved items or switch between Light and Dark themes.</p>
+                `
+              },
+              privacy: {
+                title: "Privacy Policy",
+                html: `
+                  <p><b>Effective Date:</b> 2026</p>
+                  <p>FancyTextLab respects your privacy. All text styling and font generation happen locally on your device.</p>
+                  <h4>1. Information We Collect</h4>
+                  <p>We do not collect, store, or upload the text you type into the app. Your text remains private on your phone.</p>
+                  <h4>2. Advertising (Google AdMob)</h4>
+                  <p>This app uses Google AdMob to display banner advertisements. AdMob may use device identifiers (such as the Android Advertising ID) and cookies to serve relevant ads and measure ad performance in accordance with Google's Privacy Policy.</p>
+                  <h4>3. Third-Party Links</h4>
+                  <p>Sharing text via WhatsApp or external apps is initiated solely by you.</p>
+                  <h4>4. Contact Us</h4>
+                  <p>For privacy questions or support, visit <b>getfancytextapp.blogspot.com</b>.</p>
+                `
+              },
+              terms: {
+                title: "Terms & Conditions",
+                html: `
+                  <p>By using <b>FancyTextLab</b>, you agree to use the generated Unicode text and symbols responsibly and in compliance with the community guidelines of social platforms such as WhatsApp, Instagram, Facebook, and YouTube.</p>
+                  <p>The app is provided "as is" without warranties of any kind. Some older Android devices may render certain special Unicode symbols differently depending on system font support.</p>
+                `
+              },
+              about: {
+                title: "About FancyTextLab",
+                html: `
+                  <h4>FancyTextLab (v1.0)</h4>
+                  <p>FancyTextLab is a fast, offline-ready stylish text and decorative symbol generator designed for social media bios, gaming nicknames, WhatsApp statuses, and creative posts.</p>
+                  <p><b>Official Website:</b> https://getfancytextapp.blogspot.com</p>
+                `
+              }
+            };
+
+            function openFtlDrawer() {
+              document.getElementById('ftl-drawer-backdrop').style.display = 'block';
+              document.getElementById('ftl-drawer').classList.add('open');
+            }
+            function closeFtlDrawer() {
+              document.getElementById('ftl-drawer').classList.remove('open');
+              document.getElementById('ftl-drawer-backdrop').style.display = 'none';
+            }
+            function openFtlPage(key) {
+              closeFtlDrawer();
+              const page = ftlPages[key];
+              document.getElementById('ftl-modal-title').innerText = page.title;
+              document.getElementById('ftl-modal-content').innerHTML = page.html;
+              document.getElementById('ftl-page-modal').style.display = 'flex';
+            }
+            function closeFtlPage() {
+              document.getElementById('ftl-page-modal').style.display = 'none';
+            }
+            function shareFtlApp() {
+              closeFtlDrawer();
+              const shareText = "Check out FancyTextLab - Stylish Fonts & Symbols Generator: https://getfancytextapp.blogspot.com";
+              if (navigator.share) {
+                navigator.share({ title: "FancyTextLab", text: shareText });
+              } else {
+                navigator.clipboard.writeText(shareText);
+                alert("App link copied to clipboard!");
+              }
+            }
+          </script>
+          </body>
+          EOF
+            sed -i -e '/<\/body>/r nav_inject.html' -e '/<\/body>/d' "$INDEX_FILE"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
